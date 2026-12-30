@@ -1,0 +1,213 @@
+﻿@page "/"
+@using MediaLib.Shared.DTOs.Livres
+@using MediaLib.Shared.DTOs.Categories
+@inject LivreApiService LivreService
+@inject CategorieApiService CategorieService
+
+<PageTitle>Accueil - MediaLib</PageTitle>
+
+<!-- Grande bannière élégante -->
+<section class="ml-hero mb-5">
+    <div class="ml-hero-content">
+        <div class="ml-hero-eyebrow">
+            <i class="bi bi-flower1" aria-hidden="true"></i>
+            <span>Bibliothèque numérique</span>
+        </div>
+
+        <h1 class="ml-hero-title">
+            Un havre de lecture <em>calme et inspirant</em>
+        </h1>
+
+        <p class="ml-hero-lead">
+            Découvrez notre collection d'ouvrages soigneusement sélectionnés,
+            explorez les auteurs et catégories, et empruntez vos prochaines lectures en toute simplicité.
+        </p>
+
+        <div class="ml-hero-actions">
+            <a href="/catalogue" class="btn btn-primary btn-lg">
+                <i class="bi bi-journals"></i>
+                Découvrir le catalogue
+            </a>
+
+            <AuthorizeView>
+                <NotAuthorized>
+                    <a href="/inscription" class="btn btn-outline-secondary btn-lg">
+                        <i class="bi bi-person-plus"></i>
+                        Rejoindre MediaLib
+                    </a>
+                </NotAuthorized>
+                <Authorized>
+                    <a href="/mes-emprunts" class="btn btn-outline-secondary btn-lg">
+                        <i class="bi bi-bookmark-heart"></i>
+                        Mes emprunts
+                    </a>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <div class="ml-hero-metrics-bar">
+        <div class="ml-hero-metric-item">
+            <span class="ml-hero-metric-val">@(chargement ? "—" : totalLivres.ToString())</span>
+            <span class="ml-hero-metric-lbl">Ouvrages</span>
+        </div>
+        <span class="ml-hero-metric-divider" aria-hidden="true"></span>
+        <div class="ml-hero-metric-item">
+            <span class="ml-hero-metric-val">@(chargement ? "—" : categories.Count.ToString())</span>
+            <span class="ml-hero-metric-lbl">Catégories</span>
+        </div>
+        <span class="ml-hero-metric-divider" aria-hidden="true"></span>
+        <div class="ml-hero-metric-item">
+            <span class="ml-hero-metric-val">@(chargement ? "—" : livresDisponibles.ToString())</span>
+            <span class="ml-hero-metric-lbl">Disponibles</span>
+        </div>
+    </div>
+</section>
+
+<!-- Présentation des services -->
+<section class="mb-5">
+    <div class="row g-4">
+        <div class="col-md-4">
+            <div class="ml-feature-card">
+                <div class="ml-feature-icon is-sage">
+                    <i class="bi bi-search"></i>
+                </div>
+                <h3>Consulter le catalogue</h3>
+                <p>Explorez les livres disponibles, filtrez par genre et découvrez leurs auteurs et résumés.</p>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="ml-feature-card">
+                <div class="ml-feature-icon is-brown">
+                    <i class="bi bi-bookmark-check"></i>
+                </div>
+                <h3>Emprunter facilement</h3>
+                <p>Réservez vos titres favoris en un clic et suivez les dates de retour depuis votre espace.</p>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="ml-feature-card">
+                <div class="ml-feature-icon is-gold">
+                    <i class="bi bi-person-heart"></i>
+                </div>
+                <h3>Espace personnel</h3>
+                <p>Gérez votre profil, consultez votre historique d'emprunts et restez organisé au fil des lectures.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Catégories -->
+@if (categories.Count > 0)
+{
+    <section class="mb-5">
+        <div class="ml-section-head">
+            <div>
+                <div class="ml-section-kicker">Explorer par genre</div>
+                <h2 class="ml-section-title">Nos catégories</h2>
+            </div>
+            <a href="/catalogue" class="btn btn-outline-secondary btn-sm">
+                Tout parcourir
+                <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+
+        <div class="ml-category-cloud">
+            @foreach (var categorie in categories)
+            {
+                <a href="@($"/catalogue?categorieId={categorie.Id}")" class="ml-category-pill">
+                    <i class="bi bi-tag" aria-hidden="true"></i>
+                    <span>@categorie.Libelle</span>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+<!-- Derniers livres ajoutés -->
+<section>
+    <div class="ml-section-head">
+        <div>
+            <div class="ml-section-kicker">Nouveautés</div>
+            <h2 class="ml-section-title">Nos derniers livres ajoutés</h2>
+            <p class="ml-section-subtitle">Découvrez les dernières acquisitions de la bibliothèque.</p>
+        </div>
+
+        <a href="/catalogue" class="btn btn-outline-primary">
+            <span>Voir tout le catalogue</span>
+            <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+
+    @if (chargement)
+    {
+        <LoadingState Message="Chargement des derniers livres…" />
+    }
+    else if (!string.IsNullOrEmpty(erreur))
+    {
+        <AlertBanner Variant="danger" Message="@erreur" />
+    }
+    else if (derniersLivres.Count == 0)
+    {
+        <EmptyState Icon="bi-journal-bookmark"
+                    Title="Aucun livre disponible"
+                    Message="La bibliothèque ne contient pas encore d'ouvrages pour le moment." />
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var livre in derniersLivres)
+            {
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                    <BookCard Livre="@livre" Compact="true" />
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private List<LivreDto> derniersLivres = new();
+    private List<CategorieDto> categories = new();
+
+    private int totalLivres;
+    private int livresDisponibles;
+    private bool chargement = true;
+    private string? erreur;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var livres = await LivreService.GetLivresAsync();
+
+            totalLivres = livres.Count;
+            livresDisponibles = livres.Count(l => l.NombreDisponibles > 0);
+
+            derniersLivres = livres
+                .OrderByDescending(l => l.DateAjout)
+                .ThenByDescending(l => l.Id)
+                .Take(6)
+                .ToList();
+        }
+        catch
+        {
+            erreur = "Impossible de charger les derniers livres ajoutés.";
+        }
+
+        try
+        {
+            categories = await CategorieService.GetCategoriesAsync();
+        }
+        catch
+        {
+            categories = new();
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}

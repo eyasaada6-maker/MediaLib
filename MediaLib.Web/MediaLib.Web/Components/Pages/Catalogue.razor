@@ -1,0 +1,344 @@
+﻿@page "/catalogue"
+
+@using MediaLib.Shared.DTOs.Livres
+@using MediaLib.Shared.DTOs.Categories
+@using MediaLib.Web.Services
+
+@inject LivreApiService LivreService
+@inject CategorieApiService CategorieService
+@inject EmpruntApiService EmpruntService
+@inject CustomAuthStateProvider AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Catalogue des livres - MediaLib</PageTitle>
+
+<PageHeader Kicker="Collection"
+            Title="Catalogue des livres"
+            Subtitle="Parcourez nos ouvrages, affinez votre recherche par catégorie ou par auteur et empruntez en un clic.">
+    <Actions>
+        @if (!chargement && totalLivres > 0)
+        {
+            <StatusBadge Text="@($"{totalLivres} ouvrage(s) · Page {pageActuelle}/{totalPages}")"
+                         Variant="sage"
+                         ShowDot="false"
+                         Icon="bi-journals" />
+        }
+    </Actions>
+</PageHeader>
+
+<AlertBanner Variant="@(empruntReussi ? "success" : "danger")"
+             Message="@messageEmprunt"
+             Dismissible="true"
+             OnDismiss="() => messageEmprunt = null" />
+
+<!-- Barre de recherche, filtres et tri -->
+<div class="ml-toolbar">
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-lg-5">
+            <label class="form-label" for="catalogue-search">Recherche</label>
+            <div class="ml-search-field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input id="catalogue-search"
+                       type="text"
+                       class="form-control"
+                       placeholder="Rechercher par titre ou auteur…"
+                       @bind="recherche"
+                       @bind:event="oninput"
+                       @onkeydown="OnSearchKeyDown" />
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label class="form-label" for="catalogue-categorie">Catégorie</label>
+            <select id="catalogue-categorie"
+                    class="form-select"
+                    @bind="categorieSelectionnee"
+                    @bind:after="FiltrerParCategorie">
+                <option value="0">Toutes les catégories</option>
+                @foreach (var categorie in categories)
+                {
+                    <option value="@categorie.Id">@categorie.Libelle</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-2">
+            <label class="form-label" for="catalogue-tri">Trier par</label>
+            <select id="catalogue-tri"
+                    class="form-select"
+                    @bind="triSelectionne"
+                    @bind:after="TrierLivres">
+                <option value="titre">Titre (A à Z)</option>
+                <option value="titre-desc">Titre (Z à A)</option>
+                <option value="annee">Année (récente)</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-lg-2 d-flex gap-2">
+            <button type="button" class="btn btn-primary flex-grow-1" @onclick="Rechercher">
+                <i class="bi bi-search"></i>
+                <span>Filtrer</span>
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline-secondary"
+                    title="Réinitialiser les filtres"
+                    aria-label="Réinitialiser les filtres"
+                    @onclick="Reinitialiser">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement du catalogue…" />
+}
+else if (!string.IsNullOrEmpty(erreur))
+{
+    <AlertBanner Variant="danger" Message="@erreur" />
+}
+else if (livres.Count == 0)
+{
+    <EmptyState Icon="bi-search"
+                Title="Aucun livre trouvé"
+                Message="Essayez de modifier votre recherche ou de réinitialiser les filtres pour explorer l'ensemble de la collection.">
+        <button type="button" class="btn btn-outline-primary" @onclick="Reinitialiser">
+            <i class="bi bi-arrow-counterclockwise"></i>
+            Réinitialiser les filtres
+        </button>
+    </EmptyState>
+}
+else
+{
+    <!-- Grille de livres -->
+    <div class="row g-4">
+        @foreach (var livre in livres)
+        {
+            <div class="col-12 col-sm-6 col-lg-4">
+                <BookCard Livre="@livre"
+                          ShowMetadata="true"
+                          ShowBorrowButton="@AuthState.EstConnecte"
+                          IsBorrowing="@(empruntEnCours == livre.Id)"
+                          OnBorrow="EmprunterLivre" />
+            </div>
+        }
+    </div>
+
+    <!-- Pagination -->
+    @if (totalPages > 1)
+    {
+        <nav aria-label="Pagination du catalogue" class="mt-5">
+            <ul class="pagination justify-content-center flex-wrap">
+                <li class="page-item @(pageActuelle == 1 ? "disabled" : "")">
+                    <button type="button"
+                            class="page-link"
+                            disabled="@(pageActuelle == 1)"
+                            @onclick="PagePrecedente">
+                        <i class="bi bi-chevron-left"></i>
+                        Précédent
+                    </button>
+                </li>
+
+                @for (int i = 1; i <= totalPages; i++)
+                {
+                    var numeroPage = i;
+                    <li class="page-item @(pageActuelle == numeroPage ? "active" : "")">
+                        <button type="button"
+                                class="page-link"
+                                @onclick="() => AllerPage(numeroPage)">
+                            @numeroPage
+                        </button>
+                    </li>
+                }
+
+                <li class="page-item @(pageActuelle == totalPages ? "disabled" : "")">
+                    <button type="button"
+                            class="page-link"
+                            disabled="@(pageActuelle == totalPages)"
+                            @onclick="PageSuivante">
+                        Suivant
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "categorieId")]
+    public int? CategorieIdQuery { get; set; }
+
+    private List<LivreDto> livres = new();
+    private List<CategorieDto> categories = new();
+
+    private bool chargement = true;
+    private string? erreur;
+
+    private string recherche = "";
+    private int categorieSelectionnee = 0;
+    private string triSelectionne = "titre";
+
+    private int pageActuelle = 1;
+    private int pageSize = 6;
+    private int totalLivres = 0;
+
+    private int empruntEnCours = 0;
+    private string? messageEmprunt;
+    private bool empruntReussi;
+
+    private int totalPages =>
+        (int)Math.Ceiling((double)totalLivres / pageSize);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            categories = await CategorieService.GetCategoriesAsync();
+
+            if (CategorieIdQuery.HasValue && CategorieIdQuery.Value > 0)
+            {
+                categorieSelectionnee = CategorieIdQuery.Value;
+            }
+
+            await Rechercher();
+        }
+        catch (Exception)
+        {
+            erreur = "Impossible de charger le catalogue.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Rechercher();
+        }
+    }
+
+    private async Task Rechercher()
+    {
+        pageActuelle = 1;
+        await ChargerPageAsync();
+    }
+
+    private async Task ChargerPageAsync()
+    {
+        chargement = true;
+        erreur = null;
+
+        try
+        {
+            var response = await LivreService.GetLivresPaginesAsync(
+                recherche,
+                categorieSelectionnee == 0
+                    ? null
+                    : categorieSelectionnee,
+                triSelectionne,
+                pageActuelle,
+                pageSize
+            );
+
+            if (response != null)
+            {
+                livres = response.Livres;
+                totalLivres = response.Total;
+            }
+        }
+        catch (Exception)
+        {
+            erreur = "Erreur lors du chargement des livres.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task FiltrerParCategorie()
+    {
+        await Rechercher();
+    }
+
+    private async Task TrierLivres()
+    {
+        await Rechercher();
+    }
+
+    private async Task Reinitialiser()
+    {
+        recherche = "";
+        categorieSelectionnee = 0;
+        triSelectionne = "titre";
+
+        await Rechercher();
+    }
+
+    private async Task AllerPage(int numeroPage)
+    {
+        if (numeroPage < 1 || numeroPage > totalPages)
+            return;
+
+        pageActuelle = numeroPage;
+        await ChargerPageAsync();
+    }
+
+    private async Task PagePrecedente()
+    {
+        if (pageActuelle > 1)
+        {
+            pageActuelle--;
+            await ChargerPageAsync();
+        }
+    }
+
+    private async Task PageSuivante()
+    {
+        if (pageActuelle < totalPages)
+        {
+            pageActuelle++;
+            await ChargerPageAsync();
+        }
+    }
+
+    private async Task EmprunterLivre(int livreId)
+    {
+        if (!AuthState.EstConnecte)
+        {
+            Navigation.NavigateTo("/connexion");
+            return;
+        }
+
+        empruntEnCours = livreId;
+        messageEmprunt = null;
+
+        try
+        {
+            var resultat = await EmpruntService.EmprunterLivreAsync(livreId);
+
+            empruntReussi = resultat.Success;
+            messageEmprunt = resultat.Message;
+
+            if (resultat.Success)
+            {
+                await ChargerPageAsync();
+            }
+        }
+        catch (Exception)
+        {
+            empruntReussi = false;
+            messageEmprunt = "Une erreur est survenue lors de l'emprunt.";
+        }
+        finally
+        {
+            empruntEnCours = 0;
+        }
+    }
+}

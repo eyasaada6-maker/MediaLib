@@ -1,0 +1,282 @@
+﻿@page "/administration"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject AdminApiService AdminService
+
+<PageTitle>Administration - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace administrateur"
+            Title="Administration des utilisateurs"
+            Subtitle="Gérez les comptes inscrits, attribuez les rôles et contrôlez les accès à la bibliothèque." />
+
+<AlertBanner Variant="@(operationReussie ? "success" : "danger")"
+             Message="@message"
+             Dismissible="true"
+             OnDismiss="() => message = string.Empty" />
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement des utilisateurs…" />
+}
+else if (utilisateurs.Count == 0)
+{
+    <EmptyState Icon="bi-people"
+                Title="Aucun utilisateur trouvé"
+                Message="Aucun compte n'est actuellement enregistré." />
+}
+else
+{
+    <!-- Statistiques -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Utilisateurs"
+                      Value="@utilisateurs.Count.ToString()"
+                      Icon="bi-people"
+                      Variant="sage" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Comptes actifs"
+                      Value="@utilisateurs.Count(u => !u.EstDesactive).ToString()"
+                      Icon="bi-person-check"
+                      Variant="success" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Désactivés"
+                      Value="@utilisateurs.Count(u => u.EstDesactive).ToString()"
+                      Icon="bi-person-slash"
+                      Variant="danger" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Équipe gestion"
+                      Value="@utilisateurs.Count(u => u.Roles.Contains("Admin") || u.Roles.Contains("Bibliothecaire")).ToString()"
+                      Icon="bi-shield-check"
+                      Variant="brown" />
+        </div>
+    </div>
+
+    <!-- Barre de recherche & filtre -->
+    <div class="ml-toolbar">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-7">
+                <div class="ml-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Rechercher par nom, prénom ou e-mail…"
+                           @bind="recherche"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <select class="form-select" @bind="filtreEtat">
+                    <option value="Tous">Tous les statuts</option>
+                    <option value="Actifs">Comptes actifs</option>
+                    <option value="Desactives">Comptes désactivés</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @if (utilisateursFiltres.Count == 0)
+    {
+        <EmptyState Icon="bi-search"
+                    Title="Aucun résultat"
+                    Message="Aucun utilisateur ne correspond à votre recherche." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Utilisateur</th>
+                        <th>Rôle</th>
+                        <th>Inscription</th>
+                        <th>État</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var utilisateur in utilisateursFiltres)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="ml-avatar @(utilisateur.Roles.Contains("Admin") ? "" : "ml-avatar-sage")">
+                                        @GetInitiales(utilisateur)
+                                    </span>
+                                    <div>
+                                        <div class="ml-table-title">@utilisateur.Prenom @utilisateur.Nom</div>
+                                        <div class="ml-table-sub">@utilisateur.Email</div>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var role in utilisateur.Roles)
+                                    {
+                                        <StatusBadge Text="@role"
+                                                     Variant="@GetRoleVariant(role)"
+                                                     ShowDot="false" />
+                                    }
+                                </div>
+                            </td>
+
+                            <td>@utilisateur.DateInscription.ToString("dd/MM/yyyy")</td>
+
+                            <td>
+                                @if (utilisateur.EstDesactive)
+                                {
+                                    <StatusBadge Text="Désactivé" Variant="danger" />
+                                }
+                                else
+                                {
+                                    <StatusBadge Text="Actif" Variant="success" />
+                                }
+                            </td>
+
+                            <td class="text-end">
+                                @if (!utilisateur.Roles.Contains("Admin"))
+                                {
+                                    <div class="d-inline-flex flex-wrap justify-content-end align-items-center gap-2">
+                                        <select class="form-select form-select-sm"
+                                                style="width: auto; min-width: 145px;"
+                                                @bind="rolesSelectionnes[utilisateur.Id]">
+                                            <option value="Membre">Membre</option>
+                                            <option value="Bibliothecaire">Bibliothécaire</option>
+                                            <option value="Admin">Administrateur</option>
+                                        </select>
+
+                                        <button type="button"
+                                                class="btn btn-primary btn-sm"
+                                                @onclick="() => ModifierRole(utilisateur.Id)">
+                                            <i class="bi bi-arrow-repeat"></i>
+                                            Modifier le rôle
+                                        </button>
+
+                                        @if (utilisateur.EstDesactive)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-success btn-sm"
+                                                    @onclick="() => Activer(utilisateur.Id)">
+                                                <i class="bi bi-check2-circle"></i>
+                                                Activer
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-outline-danger btn-sm"
+                                                    @onclick="() => Desactiver(utilisateur.Id)">
+                                                <i class="bi bi-slash-circle"></i>
+                                                Désactiver
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <StatusBadge Text="Compte protégé" Variant="neutral" ShowDot="false" Icon="bi-lock" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<UtilisateurAdminDto> utilisateurs = new();
+    private Dictionary<string, string> rolesSelectionnes = new();
+    private bool chargement = true;
+    private string message = string.Empty;
+    private bool operationReussie;
+
+    private string recherche = "";
+    private string filtreEtat = "Tous";
+
+    private List<UtilisateurAdminDto> utilisateursFiltres =>
+        utilisateurs.Where(u =>
+            (string.IsNullOrWhiteSpace(recherche) ||
+             u.Nom.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+             u.Prenom.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+             u.Email.Contains(recherche, StringComparison.OrdinalIgnoreCase))
+            &&
+            (filtreEtat == "Tous" ||
+             (filtreEtat == "Actifs" && !u.EstDesactive) ||
+             (filtreEtat == "Desactives" && u.EstDesactive))
+        ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerUtilisateurs();
+    }
+
+    private async Task ChargerUtilisateurs()
+    {
+        chargement = true;
+
+        utilisateurs = await AdminService.GetUtilisateursAsync();
+
+        rolesSelectionnes = utilisateurs.ToDictionary(
+            u => u.Id,
+            u => u.Roles.FirstOrDefault() ?? "Membre"
+        );
+
+        chargement = false;
+    }
+
+    private static string GetInitiales(UtilisateurAdminDto u)
+    {
+        var p = string.IsNullOrWhiteSpace(u.Prenom) ? "" : u.Prenom.Trim()[..1].ToUpperInvariant();
+        var n = string.IsNullOrWhiteSpace(u.Nom) ? "" : u.Nom.Trim()[..1].ToUpperInvariant();
+        var res = p + n;
+        return string.IsNullOrEmpty(res) ? "U" : res;
+    }
+
+    private static string GetRoleVariant(string role) => role switch
+    {
+        "Admin" => "warning",
+        "Bibliothecaire" => "info",
+        _ => "sage"
+    };
+
+    private async Task ModifierRole(string id)
+    {
+        var role = rolesSelectionnes[id];
+        var resultat = await AdminService.ModifierRoleAsync(id, role);
+
+        operationReussie = resultat.Success;
+        message = resultat.Message;
+
+        if (resultat.Success)
+            await ChargerUtilisateurs();
+    }
+
+    private async Task Desactiver(string id)
+    {
+        var resultat = await AdminService.DesactiverUtilisateurAsync(id);
+        operationReussie = resultat.Success;
+        message = resultat.Message;
+
+        if (resultat.Success)
+            await ChargerUtilisateurs();
+    }
+
+    private async Task Activer(string id)
+    {
+        var resultat = await AdminService.ActiverUtilisateurAsync(id);
+        operationReussie = resultat.Success;
+        message = resultat.Message;
+
+        if (resultat.Success)
+            await ChargerUtilisateurs();
+    }
+}

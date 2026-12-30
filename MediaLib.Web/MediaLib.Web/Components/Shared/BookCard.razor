@@ -1,0 +1,101 @@
+@using MediaLib.Shared.DTOs.Livres
+
+<article class="ml-book-card @(Compact ? "is-compact" : "")">
+    <a href="@($"/livre/{Livre.Id}")" class="ml-book-cover-link" aria-label="@($"Voir les détails de {Livre.Titre}")">
+        <div class="ml-book-cover">
+            @if (!string.IsNullOrWhiteSpace(Livre.CouvertureUrl))
+            {
+                <img src="@Livre.CouvertureUrl"
+                     alt="@Livre.Titre"
+                     loading="lazy" />
+            }
+            else
+            {
+                <img src="/images/book-placeholder.jpg"
+                     alt="@($"Couverture illustrée pour {Livre.Titre}")"
+                     loading="lazy" />
+            }
+
+            <div class="ml-book-cover-badge">
+                @if (Livre.NombreDisponibles > 0)
+                {
+                    <StatusBadge Text="Disponible" Variant="success" />
+                }
+                else
+                {
+                    <StatusBadge Text="Indisponible" Variant="danger" />
+                }
+            </div>
+        </div>
+    </a>
+
+    <div class="ml-book-body">
+        @if (!string.IsNullOrWhiteSpace(Livre.CategorieLibelle))
+        {
+            <div class="ml-book-category">@Livre.CategorieLibelle</div>
+        }
+
+        <h3 class="ml-book-title">
+            <a href="@($"/livre/{Livre.Id}")">@Livre.Titre</a>
+        </h3>
+
+        <p class="ml-book-author">
+            <i class="bi bi-feather" aria-hidden="true"></i>
+            <span>@Livre.AuteurNom</span>
+        </p>
+
+        @if (ShowMetadata)
+        {
+            <div class="ml-book-meta">
+                <span><i class="bi bi-calendar3" aria-hidden="true"></i> @Livre.AnneePublication</span>
+                <span><i class="bi bi-layers" aria-hidden="true"></i> @Livre.NombreDisponibles disponible(s)</span>
+            </div>
+        }
+
+        <div class="ml-book-actions">
+            <a href="@($"/livre/{Livre.Id}")" class="btn btn-outline-primary btn-sm flex-grow-1">
+                <span>Voir détails</span>
+                <i class="bi bi-arrow-right"></i>
+            </a>
+
+            @if (ShowBorrowButton)
+            {
+                <button type="button"
+                        class="btn btn-primary btn-sm"
+                        disabled="@(Livre.NombreDisponibles <= 0 || IsBorrowing)"
+                        @onclick="() => OnBorrow.InvokeAsync(Livre.Id)">
+                    @if (IsBorrowing)
+                    {
+                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                        <span>En cours…</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-bookmark-plus"></i>
+                        <span>Emprunter</span>
+                    }
+                </button>
+            }
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public LivreDto Livre { get; set; } = new();
+
+    [Parameter]
+    public bool Compact { get; set; }
+
+    [Parameter]
+    public bool ShowMetadata { get; set; }
+
+    [Parameter]
+    public bool ShowBorrowButton { get; set; }
+
+    [Parameter]
+    public bool IsBorrowing { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnBorrow { get; set; }
+}

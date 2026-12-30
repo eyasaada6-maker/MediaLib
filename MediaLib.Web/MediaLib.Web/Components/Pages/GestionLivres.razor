@@ -1,0 +1,712 @@
+﻿@page "/gestion-livres"
+@using Microsoft.AspNetCore.Authorization
+@using MediaLib.Shared.DTOs.Livres
+@using MediaLib.Shared.DTOs.Auteurs
+@using MediaLib.Shared.DTOs.Categories
+
+@attribute [Authorize(Roles = "Bibliothecaire,Admin")]
+
+@inject AuteurApiService AuteurService
+@inject CategorieApiService CategorieService
+@inject LivreApiService LivreService
+
+<PageTitle>Gestion des livres - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace bibliothécaire"
+            Title="Gestion des livres"
+            Subtitle="Ajoutez, modifiez ou retirez des ouvrages du catalogue et suivez l'état des exemplaires.">
+    <Actions>
+        <button type="button" class="btn btn-primary" @onclick="AfficherFormulaire">
+            <i class="bi @(afficherFormulaire ? "bi-x-lg" : "bi-plus-circle")"></i>
+            <span>@(afficherFormulaire ? "Fermer le formulaire" : "Ajouter un livre")</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement des livres…" />
+}
+else if (!string.IsNullOrEmpty(erreur))
+{
+    <AlertBanner Variant="danger" Message="@erreur" />
+}
+else
+{
+    <AlertBanner Variant="success"
+                 Message="@messageSucces"
+                 Dismissible="true"
+                 OnDismiss="() => messageSucces = null" />
+
+    <AlertBanner Variant="danger"
+                 Message="@messageErreur"
+                 Dismissible="true"
+                 OnDismiss="() => messageErreur = null" />
+
+    <!-- Statistiques -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-4">
+            <StatCard Label="Titres au catalogue"
+                      Value="@livres.Count.ToString()"
+                      Icon="bi-book"
+                      Variant="sage" />
+        </div>
+
+        <div class="col-12 col-sm-4">
+            <StatCard Label="Exemplaires totaux"
+                      Value="@livres.Sum(l => l.NombreExemplaires).ToString()"
+                      Icon="bi-collection"
+                      Variant="brown" />
+        </div>
+
+        <div class="col-12 col-sm-4">
+            <StatCard Label="Exemplaires disponibles"
+                      Value="@livres.Sum(l => l.NombreDisponibles).ToString()"
+                      Icon="bi-check2-circle"
+                      Variant="success" />
+        </div>
+    </div>
+
+    @* PANNEAU D'AJOUT *@
+    @if (afficherFormulaire)
+    {
+        <div class="ml-form-panel">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-journal-plus" style="color: var(--ml-sage-700);"></i>
+                    <span>Ajouter un nouveau livre</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AfficherFormulaire">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="nouveauLivre" OnValidSubmit="AjouterLivre">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Titre</label>
+                            <InputText class="form-control" @bind-Value="nouveauLivre.Titre" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">ISBN</label>
+                            <InputText class="form-control" @bind-Value="nouveauLivre.ISBN" />
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Résumé</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="nouveauLivre.Resume" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Année de publication</label>
+                            <InputNumber class="form-control" @bind-Value="nouveauLivre.AnneePublication" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Nombre d'exemplaires</label>
+                            <InputNumber class="form-control" @bind-Value="nouveauLivre.NombreExemplaires" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Couverture URL</label>
+                            <InputText class="form-control" @bind-Value="nouveauLivre.CouvertureUrl" placeholder="https://..." />
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Auteur</label>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success"
+                                        @onclick="() => afficherFormulaireAuteur = !afficherFormulaireAuteur">
+                                    <i class="bi bi-plus"></i> Nouvel auteur
+                                </button>
+                            </div>
+
+                            <InputSelect class="form-select" @bind-Value="nouveauLivre.AuteurId">
+                                <option value="0">-- Sélectionner un auteur --</option>
+                                @foreach (var auteur in auteurs)
+                                {
+                                    <option value="@auteur.Id">@auteur.Prenom @auteur.Nom</option>
+                                }
+                            </InputSelect>
+
+                            @if (afficherFormulaireAuteur)
+                            {
+                                <div class="ml-subpanel">
+                                    <h6 class="mb-2">Ajouter un nouvel auteur</h6>
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-6">
+                                            <label class="form-label">Nom</label>
+                                            <InputText class="form-control form-control-sm" @bind-Value="nouvelAuteur.Nom" />
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label">Prénom</label>
+                                            <InputText class="form-control form-control-sm" @bind-Value="nouvelAuteur.Prenom" />
+                                        </div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label">Biographie</label>
+                                        <InputTextArea class="form-control form-control-sm" @bind-Value="nouvelAuteur.Biographie" />
+                                    </div>
+                                    <button type="button" class="btn btn-success btn-sm" @onclick="AjouterAuteur">
+                                        <i class="bi bi-check2"></i> Enregistrer l'auteur
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Catégorie</label>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success"
+                                        @onclick="() => afficherFormulaireCategorie = !afficherFormulaireCategorie">
+                                    <i class="bi bi-plus"></i> Nouvelle catégorie
+                                </button>
+                            </div>
+
+                            <InputSelect class="form-select" @bind-Value="nouveauLivre.CategorieId">
+                                <option value="0">-- Sélectionner une catégorie --</option>
+                                @foreach (var categorie in categories)
+                                {
+                                    <option value="@categorie.Id">@categorie.Libelle</option>
+                                }
+                            </InputSelect>
+
+                            @if (afficherFormulaireCategorie)
+                            {
+                                <div class="ml-subpanel">
+                                    <h6 class="mb-2">Ajouter une nouvelle catégorie</h6>
+                                    <div class="mb-2">
+                                        <label class="form-label">Libellé</label>
+                                        <InputText class="form-control form-control-sm" @bind-Value="nouvelleCategorie.Libelle" />
+                                    </div>
+                                    <button type="button" class="btn btn-success btn-sm" @onclick="AjouterCategorie">
+                                        <i class="bi bi-check2"></i> Enregistrer la catégorie
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AfficherFormulaire">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Ajouter le livre
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    @* PANNEAU DE MODIFICATION *@
+    @if (afficherFormulaireModification)
+    {
+        <div class="ml-form-panel is-edit">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-pencil-square" style="color: var(--ml-warning-text);"></i>
+                    <span>Modifier un livre</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AnnulerModification">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="livreEnModification" OnValidSubmit="EnregistrerModification">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Titre</label>
+                            <InputText class="form-control" @bind-Value="livreEnModification.Titre" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">ISBN</label>
+                            <InputText class="form-control" @bind-Value="livreEnModification.ISBN" />
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Résumé</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="livreEnModification.Resume" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Année de publication</label>
+                            <InputNumber class="form-control" @bind-Value="livreEnModification.AnneePublication" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Nombre d'exemplaires</label>
+                            <InputNumber class="form-control" @bind-Value="livreEnModification.NombreExemplaires" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Couverture URL</label>
+                            <InputText class="form-control" @bind-Value="livreEnModification.CouvertureUrl" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Auteur</label>
+                            <InputSelect class="form-select" @bind-Value="livreEnModification.AuteurId">
+                                <option value="0">-- Sélectionner un auteur --</option>
+                                @foreach (var auteur in auteurs)
+                                {
+                                    <option value="@auteur.Id">@auteur.Prenom @auteur.Nom</option>
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Catégorie</label>
+                            <InputSelect class="form-select" @bind-Value="livreEnModification.CategorieId">
+                                <option value="0">-- Sélectionner une catégorie --</option>
+                                @foreach (var categorie in categories)
+                                {
+                                    <option value="@categorie.Id">@categorie.Libelle</option>
+                                }
+                            </InputSelect>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AnnulerModification">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Enregistrer les modifications
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <!-- Barre de recherche et filtre -->
+    <div class="ml-toolbar">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-7">
+                <div class="ml-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Rechercher par titre, auteur ou ISBN…"
+                           @bind="recherche"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <select class="form-select" @bind="filtreCategorieId">
+                    <option value="0">Toutes les catégories</option>
+                    @foreach (var categorie in categories)
+                    {
+                        <option value="@categorie.Id">@categorie.Libelle</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @* TABLEAU DES LIVRES *@
+    @if (livresFiltres.Count == 0)
+    {
+        <EmptyState Icon="bi-book"
+                    Title="Aucun livre trouvé"
+                    Message="Aucun ouvrage ne correspond à votre recherche actuelle." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Ouvrage</th>
+                        <th>Auteur</th>
+                        <th>Catégorie</th>
+                        <th>Stock</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var livre in livresFiltres)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    @if (!string.IsNullOrWhiteSpace(livre.CouvertureUrl))
+                                    {
+                                        <img src="@livre.CouvertureUrl" alt="@livre.Titre" class="ml-book-thumb" />
+                                    }
+                                    else
+                                    {
+                                        <img src="/images/book-placeholder.jpg" alt="@livre.Titre" class="ml-book-thumb" />
+                                    }
+                                    <div>
+                                        <div class="ml-table-title">@livre.Titre</div>
+                                        <div class="ml-table-sub">ISBN : @livre.ISBN · @livre.AnneePublication</div>
+                                    </div>
+                                </div>
+                            </td>
+
+                            <td>@livre.AuteurNom</td>
+
+                            <td>
+                                <StatusBadge Text="@livre.CategorieLibelle" Variant="sage" ShowDot="false" />
+                            </td>
+
+                            <td>
+                                @if (livre.NombreDisponibles > 0)
+                                {
+                                    <StatusBadge Text="@($"{livre.NombreDisponibles} / {livre.NombreExemplaires} dispo.")"
+                                                 Variant="success" />
+                                }
+                                else
+                                {
+                                    <StatusBadge Text="@($"0 / {livre.NombreExemplaires} dispo.")"
+                                                 Variant="danger" />
+                                }
+                            </td>
+
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-2">
+                                    <a href="@($"/livre/{livre.Id}")" class="btn btn-sm btn-info" title="Voir détails">
+                                        <i class="bi bi-eye"></i>
+                                        <span class="d-none d-xl-inline">Détails</span>
+                                    </a>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-warning"
+                                            @onclick="() => ModifierLivre(livre)">
+                                        <i class="bi bi-pencil"></i>
+                                        <span class="d-none d-xl-inline">Modifier</span>
+                                    </button>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => DemanderSuppression(livre)">
+                                        <i class="bi bi-trash3"></i>
+                                        <span class="d-none d-xl-inline">Supprimer</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<ConfirmModal Visible="@(livreASupprimer != null)"
+              Title="Supprimer ce livre ?"
+              Message="@(livreASupprimer != null ? $"Voulez-vous vraiment supprimer l'ouvrage « {livreASupprimer.Titre} » ?" : null)"
+              ConfirmText="Supprimer"
+              CancelText="Annuler"
+              Variant="danger"
+              IsProcessing="@suppressionEnCours"
+              OnConfirm="ConfirmerSuppression"
+              OnCancel="() => livreASupprimer = null" />
+
+@code {
+    private List<LivreDto> livres = new();
+    private List<AuteurDto> auteurs = new();
+    private List<CategorieDto> categories = new();
+
+    private bool chargement = true;
+    private string? erreur;
+
+    private string? messageSucces;
+    private string? messageErreur;
+
+    private string recherche = "";
+    private int filtreCategorieId = 0;
+
+    // Formulaire d'ajout
+    private CreateLivreDto nouveauLivre = new();
+    private bool afficherFormulaire = false;
+
+    // Formulaire de modification
+    private UpdateLivreDto livreEnModification = new();
+    private int livreIdModification;
+    private bool afficherFormulaireModification = false;
+
+    // Formulaire d'ajout d'auteur
+    private CreateAuteurDto nouvelAuteur = new();
+    private bool afficherFormulaireAuteur = false;
+
+    // Formulaire d'ajout de catégorie
+    private CreateCategorieDto nouvelleCategorie = new();
+    private bool afficherFormulaireCategorie = false;
+
+    // Confirmation de suppression
+    private LivreDto? livreASupprimer;
+    private bool suppressionEnCours;
+
+    private List<LivreDto> livresFiltres =>
+        livres.Where(l =>
+            (string.IsNullOrWhiteSpace(recherche) ||
+             l.Titre.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+             l.AuteurNom.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+             l.ISBN.Contains(recherche, StringComparison.OrdinalIgnoreCase))
+            &&
+            (filtreCategorieId == 0 || l.CategorieId == filtreCategorieId)
+        ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerLivres();
+
+        try
+        {
+            auteurs = await AuteurService.GetAuteursAsync();
+            categories = await CategorieService.GetCategoriesAsync();
+        }
+        catch
+        {
+            erreur = "Impossible de charger les auteurs ou les catégories.";
+        }
+    }
+
+    private async Task ChargerLivres()
+    {
+        chargement = true;
+        erreur = null;
+
+        try
+        {
+            livres = await LivreService.GetLivresAsync();
+        }
+        catch
+        {
+            erreur = "Impossible de charger les livres.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private void AfficherFormulaire()
+    {
+        afficherFormulaire = !afficherFormulaire;
+
+        if (afficherFormulaire)
+        {
+            afficherFormulaireModification = false;
+        }
+
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private async Task AjouterLivre()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await LivreService.AjouterLivreAsync(nouveauLivre);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                nouveauLivre = new CreateLivreDto();
+                afficherFormulaire = false;
+                await ChargerLivres();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de l'ajout du livre.";
+        }
+    }
+
+    private void ModifierLivre(LivreDto livre)
+    {
+        livreIdModification = livre.Id;
+
+        livreEnModification = new UpdateLivreDto
+        {
+            Titre = livre.Titre,
+            ISBN = livre.ISBN,
+            Resume = livre.Resume,
+            AnneePublication = livre.AnneePublication,
+            NombreExemplaires = livre.NombreExemplaires,
+            CouvertureUrl = livre.CouvertureUrl,
+            AuteurId = livre.AuteurId,
+            CategorieId = livre.CategorieId
+        };
+
+        afficherFormulaireModification = true;
+        afficherFormulaire = false;
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private async Task EnregistrerModification()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await LivreService.ModifierLivreAsync(
+                livreIdModification,
+                livreEnModification);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                afficherFormulaireModification = false;
+                livreEnModification = new UpdateLivreDto();
+                await ChargerLivres();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la modification du livre.";
+        }
+    }
+
+    private void AnnulerModification()
+    {
+        afficherFormulaireModification = false;
+        livreEnModification = new UpdateLivreDto();
+        messageErreur = null;
+    }
+
+    private async Task AjouterAuteur()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await AuteurService.AjouterAuteurAsync(nouvelAuteur);
+
+            if (resultat.Success)
+            {
+                auteurs = await AuteurService.GetAuteursAsync();
+
+                var auteurAjoute = auteurs.FirstOrDefault(a =>
+                    a.Nom == nouvelAuteur.Nom &&
+                    a.Prenom == nouvelAuteur.Prenom);
+
+                if (auteurAjoute != null)
+                {
+                    nouveauLivre.AuteurId = auteurAjoute.Id;
+                }
+
+                nouvelAuteur = new CreateAuteurDto();
+                afficherFormulaireAuteur = false;
+                messageSucces = resultat.Message;
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Impossible d'ajouter l'auteur.";
+        }
+    }
+
+    private async Task AjouterCategorie()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await CategorieService.AjouterCategorieAsync(nouvelleCategorie);
+
+            if (resultat.Success)
+            {
+                categories = await CategorieService.GetCategoriesAsync();
+
+                var categorieAjoutee = categories.FirstOrDefault(c =>
+                    c.Libelle == nouvelleCategorie.Libelle);
+
+                if (categorieAjoutee != null)
+                {
+                    nouveauLivre.CategorieId = categorieAjoutee.Id;
+                }
+
+                nouvelleCategorie = new CreateCategorieDto();
+                afficherFormulaireCategorie = false;
+                messageSucces = resultat.Message;
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Impossible d'ajouter la catégorie.";
+        }
+    }
+
+    private void DemanderSuppression(LivreDto livre)
+    {
+        messageSucces = null;
+        messageErreur = null;
+        livreASupprimer = livre;
+    }
+
+    private async Task ConfirmerSuppression()
+    {
+        if (livreASupprimer == null) return;
+
+        suppressionEnCours = true;
+        try
+        {
+            var resultat = await LivreService.SupprimerLivreAsync(livreASupprimer.Id);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                livreASupprimer = null;
+                await ChargerLivres();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+                livreASupprimer = null;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la suppression du livre.";
+            livreASupprimer = null;
+        }
+        finally
+        {
+            suppressionEnCours = false;
+        }
+    }
+}

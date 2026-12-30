@@ -1,0 +1,168 @@
+﻿@page "/mes-emprunts"
+
+@using MediaLib.Shared.DTOs.Emprunts
+@inject EmpruntApiService EmpruntService
+@inject CustomAuthStateProvider AuthState
+
+<PageTitle>Mes emprunts - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace membre"
+            Title="Mes emprunts"
+            Subtitle="Suivez vos lectures en cours, les échéances à venir et votre historique de retours.">
+    <Actions>
+        <a href="/catalogue" class="btn btn-outline-primary">
+            <i class="bi bi-journals"></i>
+            Parcourir le catalogue
+        </a>
+    </Actions>
+</PageHeader>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement de vos emprunts…" />
+}
+else if (!estConnecte)
+{
+    <EmptyState Icon="bi-lock"
+                Title="Connexion requise"
+                Message="Vous devez être connecté pour consulter la liste de vos emprunts.">
+        <a href="/connexion" class="btn btn-primary">
+            <i class="bi bi-box-arrow-in-right"></i>
+            Se connecter
+        </a>
+    </EmptyState>
+}
+else if (!string.IsNullOrEmpty(erreur))
+{
+    <AlertBanner Variant="danger" Message="@erreur" />
+}
+else if (emprunts.Count == 0)
+{
+    <EmptyState Icon="bi-bookmark-heart"
+                Title="Aucun emprunt pour le moment"
+                Message="Explorez le catalogue pour emprunter votre premier ouvrage.">
+        <a href="/catalogue" class="btn btn-primary">
+            <i class="bi bi-journals"></i>
+            Découvrir le catalogue
+        </a>
+    </EmptyState>
+}
+else
+{
+    <!-- Statistiques rapides -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Total"
+                      Value="@emprunts.Count.ToString()"
+                      Icon="bi-journals"
+                      Variant="sage" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="En cours"
+                      Value="@emprunts.Count(e => !e.DateRetourEffective.HasValue && !e.EstEnRetard).ToString()"
+                      Icon="bi-hourglass-split"
+                      Variant="warning" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="En retard"
+                      Value="@emprunts.Count(e => !e.DateRetourEffective.HasValue && e.EstEnRetard).ToString()"
+                      Icon="bi-exclamation-circle"
+                      Variant="danger" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Retournés"
+                      Value="@emprunts.Count(e => e.DateRetourEffective.HasValue).ToString()"
+                      Icon="bi-check2-circle"
+                      Variant="success" />
+        </div>
+    </div>
+
+    <!-- Liste des emprunts -->
+    <div class="row g-4">
+        @foreach (var emprunt in emprunts)
+        {
+            var cardClass = emprunt.DateRetourEffective.HasValue
+                ? "is-returned"
+                : emprunt.EstEnRetard
+                    ? "is-late"
+                    : "is-active";
+
+            <div class="col-12 col-md-6 col-xl-4">
+                <article class="ml-loan-card @cardClass">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <h3 class="font-serif h4 mb-0">@emprunt.LivreTitre</h3>
+
+                        @if (emprunt.DateRetourEffective.HasValue)
+                        {
+                            <StatusBadge Text="Retourné" Variant="success" />
+                        }
+                        else if (emprunt.EstEnRetard)
+                        {
+                            <StatusBadge Text="En retard" Variant="danger" />
+                        }
+                        else
+                        {
+                            <StatusBadge Text="En cours" Variant="warning" />
+                        }
+                    </div>
+
+                    <div class="ml-loan-dates mt-auto">
+                        <div>
+                            <div class="ml-loan-date-label">Emprunté le</div>
+                            <div class="ml-loan-date-value">@emprunt.DateEmprunt.ToString("dd/MM/yyyy")</div>
+                        </div>
+
+                        <div>
+                            <div class="ml-loan-date-label">Retour prévu</div>
+                            <div class="ml-loan-date-value">@emprunt.DateRetourPrevue.ToString("dd/MM/yyyy")</div>
+                        </div>
+
+                        @if (emprunt.DateRetourEffective.HasValue)
+                        {
+                            <div class="col-12" style="grid-column: 1 / -1;">
+                                <div class="ml-loan-date-label">Retourné le</div>
+                                <div class="ml-loan-date-value" style="color: var(--ml-success-text);">
+                                    @emprunt.DateRetourEffective.Value.ToString("dd/MM/yyyy")
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<EmpruntDto> emprunts = new();
+
+    private bool chargement = true;
+    private bool estConnecte;
+    private string? erreur;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+
+            estConnecte = auth.User.Identity?.IsAuthenticated == true;
+
+            if (estConnecte)
+            {
+                emprunts = await EmpruntService.GetMesEmpruntsAsync();
+            }
+        }
+        catch (HttpRequestException)
+        {
+            erreur = "Impossible de contacter le serveur.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}

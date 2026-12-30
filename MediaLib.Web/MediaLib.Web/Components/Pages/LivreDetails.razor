@@ -1,0 +1,235 @@
+﻿@page "/livre/{id:int}"
+@using MediaLib.Shared.DTOs.Livres
+
+@inject MediaLib.Web.Services.LivreApiService LivreService
+@inject MediaLib.Web.Services.EmpruntApiService EmpruntService
+@inject MediaLib.Web.Services.CustomAuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Détails du livre - MediaLib</PageTitle>
+
+<div class="mb-4">
+    <a href="/catalogue" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i>
+        Retour au catalogue
+    </a>
+</div>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement de l'ouvrage…" />
+}
+else if (livre == null)
+{
+    <EmptyState Icon="bi-journal-x"
+                Title="Livre introuvable"
+                Message="Cet ouvrage ne semble plus figurer dans notre catalogue.">
+        <a href="/catalogue" class="btn btn-primary">
+            <i class="bi bi-journals"></i>
+            Explorer le catalogue
+        </a>
+    </EmptyState>
+}
+else
+{
+    <AlertBanner Variant="@(empruntReussi ? "success" : "danger")"
+                 Message="@message"
+                 Dismissible="true"
+                 OnDismiss="() => message = null" />
+
+    <div class="ml-detail-card">
+        <div class="row g-0">
+            <!-- Couverture mise en valeur -->
+            <div class="col-lg-4">
+                <div class="ml-detail-cover-wrap">
+                    @if (!string.IsNullOrEmpty(livre.CouvertureUrl))
+                    {
+                        <img src="@livre.CouvertureUrl"
+                             class="ml-detail-cover"
+                             alt="@livre.Titre" />
+                    }
+                    else
+                    {
+                        <img src="/images/book-placeholder.jpg"
+                             class="ml-detail-cover"
+                             alt="@($"Couverture illustrée pour {livre.Titre}")" />
+                    }
+                </div>
+            </div>
+
+            <!-- Informations & action -->
+            <div class="col-lg-8">
+                <div class="ml-detail-body">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <StatusBadge Text="@livre.CategorieLibelle"
+                                     Variant="sage"
+                                     Icon="bi-tag"
+                                     ShowDot="false" />
+
+                        @if (livre.NombreDisponibles > 0)
+                        {
+                            <StatusBadge Text="@($"Disponible · {livre.NombreDisponibles}/{livre.NombreExemplaires}")"
+                                         Variant="success" />
+                        }
+                        else
+                        {
+                            <StatusBadge Text="Actuellement indisponible" Variant="danger" />
+                        }
+                    </div>
+
+                    <h1 class="ml-detail-title">@livre.Titre</h1>
+
+                    <div class="ml-detail-author">
+                        <i class="bi bi-feather" aria-hidden="true"></i>
+                        <span>@livre.AuteurNom</span>
+                    </div>
+
+                    <div class="ml-detail-meta-grid">
+                        <div class="ml-detail-meta-item">
+                            <div class="ml-detail-meta-label">ISBN</div>
+                            <div class="ml-detail-meta-value">@livre.ISBN</div>
+                        </div>
+
+                        <div class="ml-detail-meta-item">
+                            <div class="ml-detail-meta-label">Publication</div>
+                            <div class="ml-detail-meta-value">@livre.AnneePublication</div>
+                        </div>
+
+                        <div class="ml-detail-meta-item">
+                            <div class="ml-detail-meta-label">Exemplaires</div>
+                            <div class="ml-detail-meta-value">@livre.NombreExemplaires au total</div>
+                        </div>
+
+                        <div class="ml-detail-meta-item">
+                            <div class="ml-detail-meta-label">Disponibles</div>
+                            <div class="ml-detail-meta-value">@livre.NombreDisponibles exemplaire(s)</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="ml-detail-meta-label mb-2">Résumé</div>
+                        <p class="ml-detail-resume">
+                            @(string.IsNullOrWhiteSpace(livre.Resume)
+                                ? "Aucun résumé n'est encore renseigné pour cet ouvrage."
+                                : livre.Resume)
+                        </p>
+                    </div>
+
+                    <div class="mt-auto pt-3 border-top d-flex flex-wrap align-items-center gap-3">
+                        @if (livre.NombreDisponibles <= 0)
+                        {
+                            <button type="button" class="btn btn-secondary btn-lg" disabled>
+                                <i class="bi bi-x-circle"></i>
+                                Livre indisponible
+                            </button>
+                        }
+                        else if (isMembre)
+                        {
+                            <button type="button"
+                                    class="btn btn-primary btn-lg"
+                                    @onclick="EmprunterLivre"
+                                    disabled="@empruntEnCours">
+                                @if (empruntEnCours)
+                                {
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span>Emprunt en cours…</span>
+                                }
+                                else
+                                {
+                                    <i class="bi bi-bookmark-plus"></i>
+                                    <span>Emprunter ce livre</span>
+                                }
+                            </button>
+                        }
+                        else if (!isConnecte)
+                        {
+                            <a href="@($"/connexion?returnUrl={Uri.EscapeDataString(Navigation.Uri.Replace(Navigation.BaseUri, "/"))}")"
+                               class="btn btn-primary btn-lg">
+                                <i class="bi bi-box-arrow-in-right"></i>
+                                Connectez-vous pour emprunter
+                            </a>
+                        }
+                        else
+                        {
+                            <AlertBanner Variant="info" Message="L'emprunt d'ouvrages est réservé aux comptes membres." />
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int id { get; set; }
+
+    private LivreDto? livre;
+
+    private bool chargement = true;
+    private bool isConnecte;
+    private bool isMembre;
+    private bool empruntEnCours;
+    private bool empruntReussi;
+
+    private string? message;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        chargement = true;
+        message = null;
+
+        try
+        {
+            var authState =
+                await AuthStateProvider.GetAuthenticationStateAsync();
+
+            var utilisateur = authState.User;
+
+            isConnecte = utilisateur.Identity?.IsAuthenticated == true;
+            isMembre = utilisateur.IsInRole("Membre");
+
+            livre = await LivreService.GetLivreByIdAsync(id);
+        }
+        catch (HttpRequestException)
+        {
+            livre = null;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task EmprunterLivre()
+    {
+        if (!isMembre || livre == null || livre.NombreDisponibles <= 0)
+            return;
+
+        empruntEnCours = true;
+        message = null;
+
+        try
+        {
+            var resultat =
+                await EmpruntService.EmprunterLivreAsync(livre.Id);
+
+            message = resultat.Message;
+            empruntReussi = resultat.Success;
+
+            if (resultat.Success)
+            {
+                livre = await LivreService.GetLivreByIdAsync(livre.Id);
+            }
+        }
+        catch (HttpRequestException)
+        {
+            message = "Impossible de contacter le serveur.";
+            empruntReussi = false;
+        }
+        finally
+        {
+            empruntEnCours = false;
+        }
+    }
+}

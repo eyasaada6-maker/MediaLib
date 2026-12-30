@@ -1,0 +1,35 @@
+<div class="ml-stat-card ml-stat-@Variant">
+    <div class="ml-stat-body">
+        <div class="ml-stat-label">@Label</div>
+        <div class="ml-stat-value">@Value</div>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <div class="ml-stat-subtitle">@Subtitle</div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <div class="ml-stat-icon" aria-hidden="true">
+            <i class="bi @Icon"></i>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = "0";
+
+    [Parameter]
+    public string? Subtitle { get; set; }
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    /// <summary>sage | brown | success | warning | danger | info</summary>
+    [Parameter]
+    public string Variant { get; set; } = "sage";
+}

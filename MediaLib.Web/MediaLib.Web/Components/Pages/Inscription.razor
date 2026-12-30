@@ -1,0 +1,155 @@
+﻿@page "/inscription"
+
+@using MediaLib.Shared.DTOs.Auth
+@using System.ComponentModel.DataAnnotations
+
+@inject AuthApiService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Inscription - MediaLib</PageTitle>
+
+<div class="ml-auth-wrapper">
+    <div class="ml-auth-card">
+        <!-- Panneau décoratif botanique -->
+        <div class="ml-auth-side">
+            <div class="ml-auth-side-brand">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 6s3-1.5 5.5-1.5S12 6 12 6v13s-2-1-4.5-1S2 19 2 19V6Z" />
+                    <path d="M22 6s-3-1.5-5.5-1.5S12 6 12 6v13s2-1 4.5-1S22 19 22 19V6Z" />
+                    <path d="M12 6c0-2 1.2-3.5 2.5-4" />
+                </svg>
+                <span>MediaLib</span>
+            </div>
+
+            <div class="ml-auth-side-quote">
+                <h2>Ouvrez votre carnet de bibliothèque</h2>
+                <p>
+                    Créez votre compte membre gratuitement pour emprunter des ouvrages,
+                    suivre vos retours et profiter de toute la collection.
+                </p>
+            </div>
+
+            <div class="ml-auth-side-footer">
+                Bibliothèque numérique · Inscription gratuite
+            </div>
+        </div>
+
+        <!-- Formulaire d'inscription -->
+        <div class="ml-auth-form-panel">
+            <h1 class="ml-auth-title">Créer un compte</h1>
+            <p class="ml-auth-subtitle">Complétez les informations ci-dessous pour rejoindre MediaLib.</p>
+
+            <EditForm Model="@inscription" OnValidSubmit="Inscrire">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger small mb-3" />
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="reg-nom">Nom</label>
+                        <InputText id="reg-nom"
+                                   class="form-control"
+                                   @bind-Value="inscription.Nom"
+                                   placeholder="Votre nom" />
+                        <ValidationMessage For="@(() => inscription.Nom)" />
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label class="form-label" for="reg-prenom">Prénom</label>
+                        <InputText id="reg-prenom"
+                                   class="form-control"
+                                   @bind-Value="inscription.Prenom"
+                                   placeholder="Votre prénom" />
+                        <ValidationMessage For="@(() => inscription.Prenom)" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="reg-email">Adresse e-mail</label>
+                    <InputText id="reg-email"
+                               class="form-control"
+                               type="email"
+                               @bind-Value="inscription.Email"
+                               placeholder="exemple@email.com" />
+                    <ValidationMessage For="@(() => inscription.Email)" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" for="reg-password">Mot de passe</label>
+                    <InputText id="reg-password"
+                               class="form-control"
+                               type="password"
+                               @bind-Value="inscription.MotDePasse"
+                               placeholder="Minimum 8 caractères" />
+                    <ValidationMessage For="@(() => inscription.MotDePasse)" />
+                </div>
+
+                @if (!string.IsNullOrEmpty(message))
+                {
+                    <AlertBanner Variant="@(succes ? "success" : "danger")" Message="@message" />
+                }
+
+                <button type="submit"
+                        class="btn btn-primary btn-lg w-100"
+                        disabled="@chargement">
+                    @if (chargement)
+                    {
+                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                        <span>Inscription en cours…</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-person-plus"></i>
+                        <span>Créer mon compte</span>
+                    }
+                </button>
+            </EditForm>
+
+            <hr class="my-4" />
+
+            <div class="text-center small text-muted">
+                Vous avez déjà un compte ?
+                <a href="/connexion" class="fw-semibold ms-1">Se connecter</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private InscriptionDto inscription = new();
+
+    private string message = string.Empty;
+    private bool succes = false;
+    private bool chargement = false;
+
+    private async Task Inscrire()
+    {
+        if (chargement)
+            return;
+
+        chargement = true;
+        message = string.Empty;
+
+        try
+        {
+            var resultat = await AuthService.InscrireAsync(inscription);
+
+            succes = resultat.Success;
+            message = resultat.Message;
+
+            if (succes)
+            {
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/");
+            }
+        }
+        catch (Exception)
+        {
+            succes = false;
+            message = "Une erreur est survenue lors de l'inscription.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}

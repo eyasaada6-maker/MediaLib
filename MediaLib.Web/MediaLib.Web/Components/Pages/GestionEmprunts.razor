@@ -1,0 +1,265 @@
+﻿@page "/gestion-emprunts"
+@using Microsoft.AspNetCore.Authorization
+@using MediaLib.Shared.DTOs.Emprunts
+@attribute [Authorize(Roles = "Bibliothecaire,Admin")]
+
+@inject EmpruntApiService EmpruntService
+
+<PageTitle>Gestion des emprunts - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace bibliothécaire"
+            Title="Gestion des emprunts"
+            Subtitle="Suivez les emprunts en cours, identifiez les retards et enregistrez les retours." />
+
+<AlertBanner Variant="@(operationReussie ? "success" : "danger")"
+             Message="@message"
+             Dismissible="true"
+             OnDismiss="() => message = null" />
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement des emprunts…" />
+}
+else if (!string.IsNullOrEmpty(erreur))
+{
+    <AlertBanner Variant="danger" Message="@erreur" />
+}
+else if (emprunts.Count == 0)
+{
+    <EmptyState Icon="bi-arrow-left-right"
+                Title="Aucun emprunt enregistré"
+                Message="Les emprunts effectués par les membres apparaîtront ici." />
+}
+else
+{
+    <!-- Statistiques -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Total"
+                      Value="@emprunts.Count.ToString()"
+                      Icon="bi-journals"
+                      Variant="sage" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="En cours"
+                      Value="@emprunts.Count(e => e.DateRetourEffective == null && !e.EstEnRetard).ToString()"
+                      Icon="bi-hourglass-split"
+                      Variant="warning" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="En retard"
+                      Value="@emprunts.Count(e => e.DateRetourEffective == null && e.EstEnRetard).ToString()"
+                      Icon="bi-exclamation-circle"
+                      Variant="danger" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <StatCard Label="Retournés"
+                      Value="@emprunts.Count(e => e.DateRetourEffective != null).ToString()"
+                      Icon="bi-check2-circle"
+                      Variant="success" />
+        </div>
+    </div>
+
+    <!-- Recherche & filtre -->
+    <div class="ml-toolbar">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-7">
+                <div class="ml-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Rechercher par livre ou email du membre…"
+                           @bind="recherche"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <select class="form-select" @bind="filtreStatut">
+                    <option value="Tous">Tous les emprunts</option>
+                    <option value="EnCours">En cours</option>
+                    <option value="EnRetard">En retard</option>
+                    <option value="Retournes">Retournés</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Résultats -->
+    @if (empruntsFiltres.Count == 0)
+    {
+        <EmptyState Icon="bi-search"
+                    Title="Aucun résultat"
+                    Message="Aucun emprunt ne correspond à vos critères de recherche." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Livre</th>
+                        <th>Membre</th>
+                        <th>Date emprunt</th>
+                        <th>Retour prévu</th>
+                        <th>Retour effectif</th>
+                        <th>Statut</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var emprunt in empruntsFiltres)
+                    {
+                        <tr>
+                            <td class="ml-table-title">@emprunt.LivreTitre</td>
+
+                            <td class="text-muted">@emprunt.UtilisateurEmail</td>
+
+                            <td>@emprunt.DateEmprunt.ToString("dd/MM/yyyy")</td>
+
+                            <td>@emprunt.DateRetourPrevue.ToString("dd/MM/yyyy")</td>
+
+                            <td>
+                                @if (emprunt.DateRetourEffective.HasValue)
+                                {
+                                    @emprunt.DateRetourEffective.Value.ToString("dd/MM/yyyy")
+                                }
+                                else
+                                {
+                                    <span class="text-muted fst-italic">Non retourné</span>
+                                }
+                            </td>
+
+                            <td>
+                                @if (emprunt.DateRetourEffective.HasValue)
+                                {
+                                    <StatusBadge Text="Retourné" Variant="success" />
+                                }
+                                else if (emprunt.EstEnRetard)
+                                {
+                                    <StatusBadge Text="En retard" Variant="danger" />
+                                }
+                                else
+                                {
+                                    <StatusBadge Text="En cours" Variant="warning" />
+                                }
+                            </td>
+
+                            <td class="text-end">
+                                @if (!emprunt.DateRetourEffective.HasValue)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-primary"
+                                            disabled="@retourEnCours.Contains(emprunt.Id)"
+                                            @onclick="() => RetournerLivre(emprunt.Id)">
+                                        @if (retourEnCours.Contains(emprunt.Id))
+                                        {
+                                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                            <span>Traitement…</span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-check2-circle"></i>
+                                            <span>Enregistrer le retour</span>
+                                        }
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">
+                                        <i class="bi bi-check-all"></i> Terminé
+                                    </span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<EmpruntDto> emprunts = new();
+
+    private bool chargement = true;
+    private string? erreur;
+    private string? message;
+    private bool operationReussie;
+
+    private HashSet<int> retourEnCours = new();
+    private string recherche = "";
+    private string filtreStatut = "Tous";
+
+    private List<EmpruntDto> empruntsFiltres =>
+        emprunts.Where(e =>
+            (string.IsNullOrWhiteSpace(recherche) ||
+             e.LivreTitre.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+             e.UtilisateurEmail.Contains(recherche, StringComparison.OrdinalIgnoreCase))
+            &&
+            (filtreStatut == "Tous" ||
+             (filtreStatut == "EnCours" &&
+              e.DateRetourEffective == null && !e.EstEnRetard) ||
+             (filtreStatut == "EnRetard" &&
+              e.DateRetourEffective == null && e.EstEnRetard) ||
+             (filtreStatut == "Retournes" &&
+              e.DateRetourEffective != null))
+        ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerEmprunts();
+    }
+
+    private async Task ChargerEmprunts()
+    {
+        chargement = true;
+        erreur = null;
+
+        try
+        {
+            emprunts = await EmpruntService.GetTousLesEmpruntsAsync();
+        }
+        catch
+        {
+            erreur = "Impossible de charger les emprunts.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task RetournerLivre(int id)
+    {
+        if (!retourEnCours.Add(id))
+            return;
+
+        message = null;
+
+        try
+        {
+            var resultat = await EmpruntService.RetournerLivreAsync(id);
+
+            operationReussie = resultat.Success;
+            message = resultat.Message;
+
+            if (resultat.Success)
+            {
+                await ChargerEmprunts();
+            }
+        }
+        catch
+        {
+            operationReussie = false;
+            message = "Une erreur est survenue lors du retour.";
+        }
+        finally
+        {
+            retourEnCours.Remove(id);
+        }
+    }
+}

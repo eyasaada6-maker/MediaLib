@@ -1,0 +1,212 @@
+﻿@page "/mon-profil"
+@using MediaLib.Shared.DTOs.Auth
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject AuthApiService AuthService
+
+<PageTitle>Mon profil - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace membre"
+            Title="Mon profil"
+            Subtitle="Consultez vos informations personnelles et mettez à jour vos coordonnées." />
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement de votre profil…" />
+}
+else if (profil == null)
+{
+    <AlertBanner Variant="danger"
+                 Message="Impossible de récupérer les informations du profil. Vérifiez que vous êtes connecté." />
+}
+else
+{
+    <div class="row g-4">
+        <!-- Carte de synthèse -->
+        <div class="col-lg-4">
+            <div class="ml-profile-summary">
+                <div class="ml-profile-avatar-lg">@GetInitiales()</div>
+                <h2 class="ml-profile-name">@profil.Prenom @profil.Nom</h2>
+                <p class="text-muted small mb-3">@profil.Email</p>
+
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    @foreach (var role in profil.Roles)
+                    {
+                        <StatusBadge Text="@role" Variant="sage" ShowDot="false" Icon="bi-shield-check" />
+                    }
+                </div>
+
+                <div class="ml-profile-meta-list">
+                    <div class="ml-profile-meta-row">
+                        <span class="text-muted">Membre depuis</span>
+                        <strong>@profil.DateInscription.ToString("dd/MM/yyyy")</strong>
+                    </div>
+                    <div class="ml-profile-meta-row">
+                        <span class="text-muted">Statut</span>
+                        <StatusBadge Text="Compte actif" Variant="success" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Formulaire de modification -->
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <i class="bi bi-pencil-square" style="color: var(--ml-sage-700);"></i>
+                    <span>Informations personnelles</span>
+                </div>
+
+                <div class="card-body p-4">
+                    <EditForm Model="profilModification" OnValidSubmit="ModifierProfil">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger small mb-3" />
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="profil-nom">Nom</label>
+                                <InputText id="profil-nom"
+                                           class="form-control"
+                                           @bind-Value="profilModification.Nom" />
+                                <ValidationMessage For="@(() => profilModification.Nom)" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label" for="profil-prenom">Prénom</label>
+                                <InputText id="profil-prenom"
+                                           class="form-control"
+                                           @bind-Value="profilModification.Prenom" />
+                                <ValidationMessage For="@(() => profilModification.Prenom)" />
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="profil-email">Adresse e-mail</label>
+                            <InputText id="profil-email"
+                                       class="form-control"
+                                       type="email"
+                                       @bind-Value="profilModification.Email" />
+                            <ValidationMessage For="@(() => profilModification.Email)" />
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label">Date d'inscription</label>
+                                <input class="form-control"
+                                       value="@profil.DateInscription.ToString("dd/MM/yyyy")"
+                                       disabled />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">Rôle(s)</label>
+                                <input class="form-control"
+                                       value="@string.Join(", ", profil.Roles)"
+                                       disabled />
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(message))
+                        {
+                            <AlertBanner Variant="@(succes ? "success" : "danger")"
+                                         Message="@message"
+                                         Dismissible="true"
+                                         OnDismiss="() => message = string.Empty" />
+                        }
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit"
+                                    class="btn btn-primary"
+                                    disabled="@modificationEnCours">
+                                @if (modificationEnCours)
+                                {
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span>Enregistrement…</span>
+                                }
+                                else
+                                {
+                                    <i class="bi bi-check2-circle"></i>
+                                    <span>Enregistrer les modifications</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ProfilDto? profil;
+    private ModifierProfilDto profilModification = new();
+
+    private bool chargement = true;
+    private bool modificationEnCours = false;
+    private bool succes = false;
+    private string message = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            profil = await AuthService.ObtenirProfilAsync();
+
+            if (profil != null)
+            {
+                profilModification = new ModifierProfilDto
+                {
+                    Nom = profil.Nom,
+                    Prenom = profil.Prenom,
+                    Email = profil.Email
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            message = $"Erreur : {ex.Message}";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private string GetInitiales()
+    {
+        if (profil == null) return "ML";
+        var p = string.IsNullOrWhiteSpace(profil.Prenom) ? "" : profil.Prenom.Trim()[..1].ToUpperInvariant();
+        var n = string.IsNullOrWhiteSpace(profil.Nom) ? "" : profil.Nom.Trim()[..1].ToUpperInvariant();
+        var res = p + n;
+        return string.IsNullOrEmpty(res) ? "ML" : res;
+    }
+
+    private async Task ModifierProfil()
+    {
+        modificationEnCours = true;
+        message = string.Empty;
+
+        try
+        {
+            var resultat = await AuthService.ModifierProfilAsync(
+                profilModification
+            );
+
+            succes = resultat.Success;
+            message = resultat.Message;
+
+            if (resultat.Success)
+            {
+                profil = await AuthService.ObtenirProfilAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            succes = false;
+            message = $"Une erreur est survenue : {ex.Message}";
+        }
+        finally
+        {
+            modificationEnCours = false;
+        }
+    }
+}

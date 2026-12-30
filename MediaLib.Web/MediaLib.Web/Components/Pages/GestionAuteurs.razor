@@ -1,0 +1,416 @@
+﻿@page "/gestion-auteurs"
+@using Microsoft.AspNetCore.Authorization
+@using MediaLib.Shared.DTOs.Auteurs
+@inject AuteurApiService AuteurService
+
+@attribute [Authorize(Roles = "Bibliothecaire,Admin")]
+
+<PageTitle>Gestion des auteurs - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace bibliothécaire"
+            Title="Gestion des auteurs"
+            Subtitle="Administrez les fiches d'auteurs et leurs biographies associées aux ouvrages.">
+    <Actions>
+        <button type="button" class="btn btn-primary" @onclick="AfficherFormulaireAjout">
+            <i class="bi bi-plus-circle"></i>
+            <span>Ajouter un auteur</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement des auteurs…" />
+}
+else
+{
+    <AlertBanner Variant="success"
+                 Message="@messageSucces"
+                 Dismissible="true"
+                 OnDismiss="() => messageSucces = null" />
+
+    <AlertBanner Variant="danger"
+                 Message="@messageErreur"
+                 Dismissible="true"
+                 OnDismiss="() => messageErreur = null" />
+
+    @if (afficherAjout)
+    {
+        <div class="ml-form-panel">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-feather" style="color: var(--ml-sage-700);"></i>
+                    <span>Ajouter un auteur</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AnnulerAjout">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="nouvelAuteur" OnValidSubmit="AjouterAuteur">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Nom</label>
+                            <InputText class="form-control" @bind-Value="nouvelAuteur.Nom" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Prénom</label>
+                            <InputText class="form-control" @bind-Value="nouvelAuteur.Prenom" />
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Biographie</label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="nouvelAuteur.Biographie" />
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AnnulerAjout">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Enregistrer
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    @if (afficherModification)
+    {
+        <div class="ml-form-panel is-edit">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-pencil-square" style="color: var(--ml-warning-text);"></i>
+                    <span>Modifier un auteur</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AnnulerModification">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="auteurEnModification" OnValidSubmit="EnregistrerModification">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Nom</label>
+                            <InputText class="form-control" @bind-Value="auteurEnModification.Nom" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Prénom</label>
+                            <InputText class="form-control" @bind-Value="auteurEnModification.Prenom" />
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label">Biographie</label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="auteurEnModification.Biographie" />
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AnnulerModification">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Enregistrer les modifications
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <!-- Recherche -->
+    <div class="ml-toolbar">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-8">
+                <div class="ml-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Rechercher un auteur par nom ou prénom…"
+                           @bind="recherche"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <StatusBadge Text="@($"{auteursFiltres.Count} auteur(s)")"
+                             Variant="sage"
+                             ShowDot="false"
+                             Icon="bi-feather" />
+            </div>
+        </div>
+    </div>
+
+    @if (auteursFiltres.Count == 0)
+    {
+        <EmptyState Icon="bi-feather"
+                    Title="Aucun auteur disponible"
+                    Message="Ajoutez un nouvel auteur ou modifiez votre recherche." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Auteur</th>
+                        <th>Biographie</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var auteur in auteursFiltres)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="ml-avatar ml-avatar-sage">@GetInitiales(auteur)</span>
+                                    <div>
+                                        <div class="ml-table-title">@auteur.Prenom @auteur.Nom</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="text-muted" style="max-width: 480px;">
+                                @(string.IsNullOrWhiteSpace(auteur.Biographie) ? "—" : auteur.Biographie)
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-2">
+                                    <button type="button"
+                                            class="btn btn-sm btn-warning"
+                                            @onclick="() => ModifierAuteur(auteur)">
+                                        <i class="bi bi-pencil"></i>
+                                        Modifier
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => DemanderSuppression(auteur)">
+                                        <i class="bi bi-trash3"></i>
+                                        Supprimer
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<ConfirmModal Visible="@(auteurASupprimer != null)"
+              Title="Supprimer cet auteur ?"
+              Message="@(auteurASupprimer != null ? $"Voulez-vous vraiment supprimer l'auteur {auteurASupprimer.Prenom} {auteurASupprimer.Nom} ?" : null)"
+              ConfirmText="Supprimer"
+              CancelText="Annuler"
+              Variant="danger"
+              IsProcessing="@suppressionEnCours"
+              OnConfirm="ConfirmerSuppression"
+              OnCancel="() => auteurASupprimer = null" />
+
+@code {
+    private List<AuteurDto> auteurs = new();
+
+    private bool chargement = true;
+    private bool afficherAjout;
+    private bool afficherModification;
+    private bool suppressionEnCours;
+
+    private string? messageSucces;
+    private string? messageErreur;
+    private string recherche = "";
+
+    private CreateAuteurDto nouvelAuteur = new();
+    private UpdateAuteurDto auteurEnModification = new();
+    private AuteurDto? auteurASupprimer;
+
+    private int auteurIdModification;
+
+    private List<AuteurDto> auteursFiltres =>
+        auteurs.Where(a =>
+            string.IsNullOrWhiteSpace(recherche) ||
+            a.Nom.Contains(recherche, StringComparison.OrdinalIgnoreCase) ||
+            a.Prenom.Contains(recherche, StringComparison.OrdinalIgnoreCase)
+        ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerAuteurs();
+    }
+
+    private async Task ChargerAuteurs()
+    {
+        chargement = true;
+
+        try
+        {
+            auteurs = await AuteurService.GetAuteursAsync();
+        }
+        catch
+        {
+            messageErreur = "Impossible de charger les auteurs.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private static string GetInitiales(AuteurDto auteur)
+    {
+        var p = string.IsNullOrWhiteSpace(auteur.Prenom) ? "" : auteur.Prenom.Trim()[..1].ToUpperInvariant();
+        var n = string.IsNullOrWhiteSpace(auteur.Nom) ? "" : auteur.Nom.Trim()[..1].ToUpperInvariant();
+        var res = p + n;
+        return string.IsNullOrEmpty(res) ? "A" : res;
+    }
+
+    private void AfficherFormulaireAjout()
+    {
+        afficherAjout = true;
+        afficherModification = false;
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private void AnnulerAjout()
+    {
+        afficherAjout = false;
+        nouvelAuteur = new CreateAuteurDto();
+    }
+
+    private async Task AjouterAuteur()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await AuteurService.AjouterAuteurAsync(nouvelAuteur);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                nouvelAuteur = new CreateAuteurDto();
+                afficherAjout = false;
+                await ChargerAuteurs();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de l'ajout.";
+        }
+    }
+
+    private void ModifierAuteur(AuteurDto auteur)
+    {
+        auteurIdModification = auteur.Id;
+
+        auteurEnModification = new UpdateAuteurDto
+        {
+            Nom = auteur.Nom,
+            Prenom = auteur.Prenom,
+            Biographie = auteur.Biographie
+        };
+
+        afficherModification = true;
+        afficherAjout = false;
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private async Task EnregistrerModification()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await AuteurService.ModifierAuteurAsync(
+                auteurIdModification,
+                auteurEnModification);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                afficherModification = false;
+                auteurEnModification = new UpdateAuteurDto();
+                await ChargerAuteurs();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la modification.";
+        }
+    }
+
+    private void AnnulerModification()
+    {
+        afficherModification = false;
+        auteurEnModification = new UpdateAuteurDto();
+    }
+
+    private void DemanderSuppression(AuteurDto auteur)
+    {
+        messageSucces = null;
+        messageErreur = null;
+        auteurASupprimer = auteur;
+    }
+
+    private async Task ConfirmerSuppression()
+    {
+        if (auteurASupprimer == null) return;
+
+        suppressionEnCours = true;
+        try
+        {
+            var resultat = await AuteurService.SupprimerAuteurAsync(auteurASupprimer.Id);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                auteurASupprimer = null;
+                await ChargerAuteurs();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+
+                if (resultat.Message.Contains("409"))
+                {
+                    messageErreur +=
+                        " Cet auteur est associé à un ou plusieurs livres.";
+                }
+                auteurASupprimer = null;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la suppression.";
+            auteurASupprimer = null;
+        }
+        finally
+        {
+            suppressionEnCours = false;
+        }
+    }
+}

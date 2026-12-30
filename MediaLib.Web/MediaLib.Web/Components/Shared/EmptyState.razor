@@ -1,0 +1,30 @@
+<div class="ml-empty-state">
+    <div class="ml-empty-icon" aria-hidden="true">
+        <i class="bi @Icon"></i>
+    </div>
+    <h3 class="ml-empty-title">@Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <p class="ml-empty-message">@Message</p>
+    }
+    @if (ChildContent is not null)
+    {
+        <div class="ml-empty-actions">
+            @ChildContent
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Icon { get; set; } = "bi-journal-bookmark";
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "Aucune donnée disponible";
+
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

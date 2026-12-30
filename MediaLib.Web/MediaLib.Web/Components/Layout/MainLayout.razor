@@ -1,0 +1,248 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject CustomAuthStateProvider AuthState
+@inject AuthApiService AuthService
+@inject NavigationManager Navigation
+
+<div class="ml-app @(sidebarOpen ? "sidebar-open" : "")">
+
+    <!-- Overlay mobile -->
+    <div class="ml-sidebar-overlay" @onclick="FermerSidebar"></div>
+
+    <!-- Sidebar élégante -->
+    <NavMenu OnNavigate="FermerSidebar" OnClose="FermerSidebar" />
+
+    <!-- Zone principale -->
+    <div class="ml-main-wrapper">
+
+        <!-- Header supérieur -->
+        <header class="ml-topbar">
+            <div class="ml-topbar-left">
+                <button type="button"
+                        class="ml-menu-toggle"
+                        aria-label="Ouvrir le menu de navigation"
+                        @onclick="BasculerSidebar">
+                    <i class="bi bi-list"></i>
+                </button>
+
+                <div class="ml-topbar-heading">
+                    <div class="ml-topbar-kicker">@PageSection</div>
+                    <div class="ml-topbar-title">@PageTitleText</div>
+                </div>
+            </div>
+
+            <div class="ml-topbar-right">
+                <a href="/catalogue"
+                   class="ml-topbar-search"
+                   aria-label="Rechercher dans le catalogue">
+                    <i class="bi bi-search"></i>
+                    <span class="ml-topbar-search-text">Rechercher un livre…</span>
+                </a>
+
+                <AuthorizeView>
+                    <Authorized Context="userContext">
+                        <div class="ml-user-menu-wrapper">
+                            <button type="button"
+                                    class="ml-user-trigger"
+                                    aria-expanded="@userMenuOpen"
+                                    aria-label="Menu utilisateur"
+                                    @onclick="BasculerMenuUtilisateur">
+                                <span class="ml-avatar">@GetInitiales()</span>
+                                <span class="ml-user-trigger-text">
+                                    <span class="ml-user-trigger-name">@AuthState.Prenom @AuthState.Nom</span>
+                                    <span class="ml-user-trigger-role">@GetRoleLabel(userContext.User)</span>
+                                </span>
+                                <i class="bi bi-chevron-down small text-muted ms-1"></i>
+                            </button>
+
+                            @if (userMenuOpen)
+                            {
+                                <div class="ml-user-dropdown-backdrop" @onclick="FermerMenuUtilisateur"></div>
+                                <div class="ml-user-dropdown" role="menu">
+                                    <div class="ml-user-dropdown-header">
+                                        <div class="ml-user-dropdown-name">@AuthState.Prenom @AuthState.Nom</div>
+                                        <div class="ml-user-dropdown-email">@AuthState.Email</div>
+                                    </div>
+
+                                    <a href="/mon-profil"
+                                       class="ml-user-dropdown-item"
+                                       role="menuitem"
+                                       @onclick="FermerMenuUtilisateur">
+                                        <i class="bi bi-person"></i>
+                                        <span>Mon profil</span>
+                                    </a>
+
+                                    <a href="/mes-emprunts"
+                                       class="ml-user-dropdown-item"
+                                       role="menuitem"
+                                       @onclick="FermerMenuUtilisateur">
+                                        <i class="bi bi-bookmark-heart"></i>
+                                        <span>Mes emprunts</span>
+                                    </a>
+
+                                    <div class="ml-user-dropdown-divider"></div>
+
+                                    <button type="button"
+                                            class="ml-user-dropdown-item is-danger"
+                                            role="menuitem"
+                                            @onclick="SeDeconnecter">
+                                        <i class="bi bi-box-arrow-right"></i>
+                                        <span>Déconnexion</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </Authorized>
+
+                    <NotAuthorized>
+                        <a href="/connexion" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-box-arrow-in-right"></i>
+                            <span class="ml-topbar-auth-hide">Connexion</span>
+                        </a>
+                        <a href="/inscription" class="btn btn-primary btn-sm">
+                            <i class="bi bi-person-plus"></i>
+                            <span class="ml-topbar-auth-hide">Inscription</span>
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </header>
+
+        <!-- Contenu de la page -->
+        <main class="ml-content">
+            @Body
+        </main>
+
+        <!-- Footer discret et harmonieux -->
+        <footer class="ml-footer">
+            <div class="ml-footer-inner">
+                <div class="ml-footer-brand">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color: var(--ml-sage-600);" aria-hidden="true">
+                        <path d="M12 21c0-5 3.5-9.5 8.5-10.5C19 15.5 16 19.5 12 21Z" />
+                        <path d="M12 21c0-5-3.5-9.5-8.5-10.5C5 15.5 8 19.5 12 21Z" />
+                        <path d="M12 21V9" />
+                        <path d="M12 9a3 3 0 0 0 0-6 3 3 0 0 0 0 6Z" />
+                    </svg>
+                    <span><strong>MediaLib</strong> — Votre bibliothèque numérique</span>
+                </div>
+
+                <div class="ml-footer-links">
+                    <a href="/">Accueil</a>
+                    <a href="/catalogue">Catalogue</a>
+                    <span class="text-muted">© @DateTime.Now.Year</span>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+</div>
+
+@code {
+    private bool sidebarOpen;
+    private bool userMenuOpen;
+
+    private string PageSection { get; set; } = "Bibliothèque";
+    private string PageTitleText { get; set; } = "Accueil";
+
+    protected override void OnInitialized()
+    {
+        MettreAJourTitre(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+        AuthState.AuthenticationStateChanged += OnAuthenticationStateChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        sidebarOpen = false;
+        userMenuOpen = false;
+        MettreAJourTitre(e.Location);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        userMenuOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void BasculerSidebar()
+    {
+        sidebarOpen = !sidebarOpen;
+    }
+
+    private void FermerSidebar()
+    {
+        sidebarOpen = false;
+    }
+
+    private void BasculerMenuUtilisateur()
+    {
+        userMenuOpen = !userMenuOpen;
+    }
+
+    private void FermerMenuUtilisateur()
+    {
+        userMenuOpen = false;
+    }
+
+    private void MettreAJourTitre(string uri)
+    {
+        var relative = "/" + Navigation.ToBaseRelativePath(uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+
+        (PageSection, PageTitleText) = relative switch
+        {
+            "/" => ("Bibliothèque", "Accueil"),
+            "/catalogue" => ("Bibliothèque", "Catalogue des livres"),
+            var p when p.StartsWith("/livre/") => ("Catalogue", "Détails de l'ouvrage"),
+            "/connexion" => ("Compte", "Connexion"),
+            "/inscription" => ("Compte", "Créer un compte"),
+            "/mon-profil" => ("Espace membre", "Mon profil"),
+            "/mes-emprunts" => ("Espace membre", "Mes emprunts"),
+            "/gestion-livres" => ("Gestion", "Gestion des livres"),
+            "/gestion-auteurs" => ("Gestion", "Gestion des auteurs"),
+            "/gestion-categories" => ("Gestion", "Gestion des catégories"),
+            "/gestion-emprunts" => ("Gestion", "Gestion des emprunts"),
+            "/administration" => ("Administration", "Utilisateurs & rôles"),
+            _ => ("MediaLib", "Bibliothèque")
+        };
+    }
+
+    private string GetInitiales()
+    {
+        var p = string.IsNullOrWhiteSpace(AuthState.Prenom) ? "" : AuthState.Prenom.Trim()[..1].ToUpperInvariant();
+        var n = string.IsNullOrWhiteSpace(AuthState.Nom) ? "" : AuthState.Nom.Trim()[..1].ToUpperInvariant();
+        var res = p + n;
+        return string.IsNullOrEmpty(res) ? "ML" : res;
+    }
+
+    private static string GetRoleLabel(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole("Admin")) return "Administrateur";
+        if (user.IsInRole("Bibliothecaire")) return "Bibliothécaire";
+        if (user.IsInRole("Membre")) return "Membre";
+        return "Utilisateur";
+    }
+
+    private async Task SeDeconnecter()
+    {
+        userMenuOpen = false;
+        try
+        {
+            if (!string.IsNullOrEmpty(AuthState.RefreshToken))
+            {
+                await AuthService.DeconnexionAsync(AuthState.RefreshToken);
+            }
+        }
+        finally
+        {
+            AuthState.Deconnecter();
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        AuthState.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
+}

@@ -1,0 +1,379 @@
+﻿@page "/gestion-categories"
+@using Microsoft.AspNetCore.Authorization
+@using MediaLib.Shared.DTOs.Categories
+@inject CategorieApiService CategorieService
+
+@attribute [Authorize(Roles = "Bibliothecaire,Admin")]
+
+<PageTitle>Gestion des catégories - MediaLib</PageTitle>
+
+<PageHeader Kicker="Espace bibliothécaire"
+            Title="Gestion des catégories"
+            Subtitle="Organisez les rayonnages thématiques pour faciliter la découverte des ouvrages.">
+    <Actions>
+        <button type="button" class="btn btn-primary" @onclick="AfficherFormulaireAjout">
+            <i class="bi bi-plus-circle"></i>
+            <span>Ajouter une catégorie</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (chargement)
+{
+    <LoadingState Message="Chargement des catégories…" />
+}
+else
+{
+    <AlertBanner Variant="success"
+                 Message="@messageSucces"
+                 Dismissible="true"
+                 OnDismiss="() => messageSucces = null" />
+
+    <AlertBanner Variant="danger"
+                 Message="@messageErreur"
+                 Dismissible="true"
+                 OnDismiss="() => messageErreur = null" />
+
+    @if (afficherAjout)
+    {
+        <div class="ml-form-panel">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-tag" style="color: var(--ml-sage-700);"></i>
+                    <span>Ajouter une catégorie</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AnnulerAjout">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="nouvelleCategorie" OnValidSubmit="AjouterCategorie">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="mb-4">
+                        <label class="form-label">Libellé</label>
+                        <InputText class="form-control" @bind-Value="nouvelleCategorie.Libelle" placeholder="Ex. Roman historique, Botanique, Poésie…" />
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AnnulerAjout">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Enregistrer
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    @if (afficherModification)
+    {
+        <div class="ml-form-panel is-edit">
+            <div class="ml-form-panel-header">
+                <h2 class="ml-form-panel-title">
+                    <i class="bi bi-pencil-square" style="color: var(--ml-warning-text);"></i>
+                    <span>Modifier une catégorie</span>
+                </h2>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AnnulerModification">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="ml-form-panel-body">
+                <EditForm Model="categorieEnModification" OnValidSubmit="EnregistrerModification">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small mb-3" />
+
+                    <div class="mb-4">
+                        <label class="form-label">Libellé</label>
+                        <InputText class="form-control" @bind-Value="categorieEnModification.Libelle" />
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="AnnulerModification">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2-circle"></i>
+                            Enregistrer les modifications
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <!-- Recherche -->
+    <div class="ml-toolbar">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-8">
+                <div class="ml-search-field">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Rechercher une catégorie…"
+                           @bind="recherche"
+                           @bind:event="oninput" />
+                </div>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <StatusBadge Text="@($"{categoriesFiltrees.Count} catégorie(s)")"
+                             Variant="sage"
+                             ShowDot="false"
+                             Icon="bi-tags" />
+            </div>
+        </div>
+    </div>
+
+    @if (categoriesFiltrees.Count == 0)
+    {
+        <EmptyState Icon="bi-tags"
+                    Title="Aucune catégorie disponible"
+                    Message="Ajoutez une catégorie ou modifiez votre recherche." />
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th style="width: 110px;">ID</th>
+                        <th>Libellé</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var categorie in categoriesFiltrees)
+                    {
+                        <tr>
+                            <td>
+                                <StatusBadge Text="@($"#{categorie.Id}")" Variant="neutral" ShowDot="false" />
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-tag" style="color: var(--ml-sage-600);"></i>
+                                    <span class="ml-table-title">@categorie.Libelle</span>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-2">
+                                    <button type="button"
+                                            class="btn btn-sm btn-warning"
+                                            @onclick="() => ModifierCategorie(categorie)">
+                                        <i class="bi bi-pencil"></i>
+                                        Modifier
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => DemanderSuppression(categorie)">
+                                        <i class="bi bi-trash3"></i>
+                                        Supprimer
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<ConfirmModal Visible="@(categorieASupprimer != null)"
+              Title="Supprimer cette catégorie ?"
+              Message="@(categorieASupprimer != null ? $"Voulez-vous vraiment supprimer la catégorie « {categorieASupprimer.Libelle} » ?" : null)"
+              ConfirmText="Supprimer"
+              CancelText="Annuler"
+              Variant="danger"
+              IsProcessing="@suppressionEnCours"
+              OnConfirm="ConfirmerSuppression"
+              OnCancel="() => categorieASupprimer = null" />
+
+@code {
+    private List<CategorieDto> categories = new();
+
+    private bool chargement = true;
+    private bool afficherAjout;
+    private bool afficherModification;
+    private bool suppressionEnCours;
+
+    private string? messageSucces;
+    private string? messageErreur;
+    private string recherche = "";
+
+    private CreateCategorieDto nouvelleCategorie = new();
+    private UpdateCategorieDto categorieEnModification = new();
+    private CategorieDto? categorieASupprimer;
+
+    private int categorieIdModification;
+
+    private List<CategorieDto> categoriesFiltrees =>
+        categories.Where(c =>
+            string.IsNullOrWhiteSpace(recherche) ||
+            c.Libelle.Contains(recherche, StringComparison.OrdinalIgnoreCase)
+        ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerCategories();
+    }
+
+    private async Task ChargerCategories()
+    {
+        chargement = true;
+
+        try
+        {
+            categories = await CategorieService.GetCategoriesAsync();
+        }
+        catch
+        {
+            messageErreur = "Impossible de charger les catégories.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private void AfficherFormulaireAjout()
+    {
+        afficherAjout = true;
+        afficherModification = false;
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private void AnnulerAjout()
+    {
+        afficherAjout = false;
+        nouvelleCategorie = new CreateCategorieDto();
+    }
+
+    private async Task AjouterCategorie()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await CategorieService.AjouterCategorieAsync(nouvelleCategorie);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                nouvelleCategorie = new CreateCategorieDto();
+                afficherAjout = false;
+                await ChargerCategories();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de l'ajout.";
+        }
+    }
+
+    private void ModifierCategorie(CategorieDto categorie)
+    {
+        categorieIdModification = categorie.Id;
+
+        categorieEnModification = new UpdateCategorieDto
+        {
+            Libelle = categorie.Libelle
+        };
+
+        afficherModification = true;
+        afficherAjout = false;
+        messageSucces = null;
+        messageErreur = null;
+    }
+
+    private async Task EnregistrerModification()
+    {
+        messageSucces = null;
+        messageErreur = null;
+
+        try
+        {
+            var resultat = await CategorieService.ModifierCategorieAsync(
+                categorieIdModification,
+                categorieEnModification);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                afficherModification = false;
+                categorieEnModification = new UpdateCategorieDto();
+                await ChargerCategories();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la modification.";
+        }
+    }
+
+    private void AnnulerModification()
+    {
+        afficherModification = false;
+        categorieEnModification = new UpdateCategorieDto();
+    }
+
+    private void DemanderSuppression(CategorieDto categorie)
+    {
+        messageSucces = null;
+        messageErreur = null;
+        categorieASupprimer = categorie;
+    }
+
+    private async Task ConfirmerSuppression()
+    {
+        if (categorieASupprimer == null) return;
+
+        suppressionEnCours = true;
+        try
+        {
+            var resultat = await CategorieService.SupprimerCategorieAsync(categorieASupprimer.Id);
+
+            if (resultat.Success)
+            {
+                messageSucces = resultat.Message;
+                categorieASupprimer = null;
+                await ChargerCategories();
+            }
+            else
+            {
+                messageErreur = resultat.Message;
+
+                if (resultat.Message.Contains("409"))
+                {
+                    messageErreur +=
+                        " Cette catégorie est associée à un ou plusieurs livres.";
+                }
+                categorieASupprimer = null;
+            }
+        }
+        catch
+        {
+            messageErreur = "Une erreur est survenue lors de la suppression.";
+            categorieASupprimer = null;
+        }
+        finally
+        {
+            suppressionEnCours = false;
+        }
+    }
+}

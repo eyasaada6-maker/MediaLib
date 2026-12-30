@@ -1,0 +1,150 @@
+﻿@page "/connexion"
+@inject CustomAuthStateProvider AuthState
+@using MediaLib.Shared.DTOs.Auth
+@inject AuthApiService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Connexion - MediaLib</PageTitle>
+
+<div class="ml-auth-wrapper">
+    <div class="ml-auth-card">
+        <!-- Panneau décoratif botanique -->
+        <div class="ml-auth-side">
+            <div class="ml-auth-side-brand">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 6s3-1.5 5.5-1.5S12 6 12 6v13s-2-1-4.5-1S2 19 2 19V6Z" />
+                    <path d="M22 6s-3-1.5-5.5-1.5S12 6 12 6v13s2-1 4.5-1S22 19 22 19V6Z" />
+                    <path d="M12 6c0-2 1.2-3.5 2.5-4" />
+                </svg>
+                <span>MediaLib</span>
+            </div>
+
+            <div class="ml-auth-side-quote">
+                <h2>Retrouvez vos lectures préférées</h2>
+                <p>
+                    Accédez à votre espace personnel pour consulter vos emprunts,
+                    explorer nos nouveautés et réserver votre prochain livre.
+                </p>
+            </div>
+
+            <div class="ml-auth-side-footer">
+                Bibliothèque numérique · Espace membre
+            </div>
+        </div>
+
+        <!-- Formulaire de connexion -->
+        <div class="ml-auth-form-panel">
+            <h1 class="ml-auth-title">Connexion</h1>
+            <p class="ml-auth-subtitle">Saisissez vos identifiants pour accéder à votre compte.</p>
+
+            <EditForm Model="connexionDto" OnValidSubmit="SeConnecter">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label" for="login-email">Adresse e-mail</label>
+                    <InputText id="login-email"
+                               type="email"
+                               class="form-control"
+                               @bind-Value="connexionDto.Email"
+                               placeholder="exemple@email.com" />
+                    <ValidationMessage For="@(() => connexionDto.Email)" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" for="login-password">Mot de passe</label>
+                    <InputText id="login-password"
+                               type="password"
+                               class="form-control"
+                               @bind-Value="connexionDto.MotDePasse"
+                               placeholder="Votre mot de passe" />
+                    <ValidationMessage For="@(() => connexionDto.MotDePasse)" />
+                </div>
+
+                <AlertBanner Variant="danger" Message="@erreur" />
+
+                <button type="submit"
+                        class="btn btn-primary btn-lg w-100"
+                        disabled="@chargement">
+                    @if (chargement)
+                    {
+                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                        <span>Connexion en cours…</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        <span>Se connecter</span>
+                    }
+                </button>
+            </EditForm>
+
+            <hr class="my-4" />
+
+            <div class="text-center small text-muted">
+                Pas encore de compte ?
+                <a href="/inscription" class="fw-semibold ms-1">Créer un compte membre</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ConnexionDto connexionDto = new();
+
+    private bool chargement = false;
+    private string? erreur;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private async Task SeConnecter()
+    {
+        chargement = true;
+        erreur = null;
+
+        try
+        {
+            var (resultat, message) =
+                await AuthService.ConnexionAsync(connexionDto);
+
+            if (resultat == null)
+            {
+                erreur = message;
+                return;
+            }
+
+            AuthState.Connecter(resultat);
+
+            var authentificationValide =
+                await AuthService.TesterAuthentificationAsync();
+
+            if (authentificationValide)
+            {
+                if (!string.IsNullOrWhiteSpace(ReturnUrl)
+                    && ReturnUrl.StartsWith("/")
+                    && !ReturnUrl.StartsWith("//")
+                    && !ReturnUrl.StartsWith("/\\"))
+                {
+                    Navigation.NavigateTo(ReturnUrl);
+                }
+                else
+                {
+                    Navigation.NavigateTo("/");
+                }
+            }
+            else
+            {
+                erreur = "Le JWT a été refusé par l'API.";
+                AuthState.Deconnecter();
+            }
+        }
+        catch (HttpRequestException)
+        {
+            erreur = "Impossible de contacter le serveur.";
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}
